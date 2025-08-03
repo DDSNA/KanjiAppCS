@@ -1,0 +1,80 @@
+﻿<Window x:Class="KanjiApp.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:KanjiApp"
+        xmlns:viewmodels="clr-namespace:KanjiApp.ViewModels"
+        d:DataContext="{d:DesignInstance Type=viewmodels:KanjiViewModel}"
+        mc:Ignorable="d"
+        Title="Kanji App"
+        MinHeight="400"
+        MinWidth="300"
+        MaxHeight="850"
+        MaxWidth="800"
+        d:DesignHeight="411.803"
+        d:DesignWidth="598.027">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+    </Window.Resources>
+    <!-- fix: add the missing '>' here! -->
+    <DockPanel>
+
+        <!-- footer -->
+        <StatusBar DockPanel.Dock="Bottom" VerticalAlignment="Bottom">
+            <StatusBarItem Width="Auto"  Content="Version 0.1.6" />
+            <StatusBarItem Width="Auto" HorizontalAlignment="Center" />
+            <StatusBarItem Width="Auto" HorizontalContentAlignment="Right" Content="Version 0.1.2" />
+        </StatusBar>
+
+        <!-- main content -->
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <!-- no nested Grid here, just rows up to your controls -->
+            </Grid.RowDefinitions>
+
+            <TextBlock Grid.Row="0"
+                       Text="{Binding CurrentKanji.Character}"
+                       FontSize="48"
+                       HorizontalAlignment="Center"
+                       Margin="10"/>
+            <TextBlock Grid.Row="1"
+                       Text="{Binding CurrentKanji.Meaning}"
+                       FontSize="16"
+                       HorizontalAlignment="Center"
+                       Margin="10"
+                       Visibility="{Binding CurrentKanji.IsMeaningVisible, Converter={StaticResource BoolToVis}}"/>
+            <TextBlock Grid.Row="2"
+                       x:Name="UserSubmittedMeaningTextBlock"
+                       Text="{Binding CurrentKanji.UserSubmittedMeaning, UpdateSourceTrigger=PropertyChanged}"
+                       Foreground="{Binding CurrentKanji.UserSubmittedMeaningCorectnessColor}"
+                       FontSize="16"
+                       HorizontalAlignment="Center"
+                       Margin="10"/>
+            <TextBox Grid.Row="3"
+                     Text="{Binding UserSubmittedMeaning, UpdateSourceTrigger=PropertyChanged}"
+                     Height="40"
+                     FontSize="12"
+                     Margin="50,10"/>
+            <Button Grid.Row="4"
+                    Content="Submit Meaning"
+                    Command="{Binding SubmitMeaningCommand}"
+                    Margin="50,10"
+                    Height="40"/>
+            <Button Grid.Row="5"
+                    Content="Reset"
+                    Command="{Binding ResetMeaningCommand}"
+                    Margin="50,10"
+                    Height="40"/>
+            <Label Grid.Row="6" MinHeight="25" />
+        </Grid>
+
+    </DockPanel>
+</Window>
