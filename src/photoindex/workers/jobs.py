@@ -11,9 +11,7 @@ from . import analyze
 from .cache import ScratchCache
 
 
-def analyze_photo(fileid: int, dk_b64: str, path: str, name: str, link: str, mime: str) -> dict:
-    import base64
-    dk = base64.b64decode(dk_b64)
+def analyze_photo(fileid: int, dk: bytes, path: str, name: str, link: str, mime: str) -> dict:
     settings = Settings.from_env()
     client = NextcloudClient(settings.nextcloud_url, settings.nextcloud_user,
                              settings.nextcloud_app_password)

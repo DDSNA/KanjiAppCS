@@ -45,3 +45,13 @@ def test_upsert_and_tombstone():
     assert res["tombstoned"] == 2
     remaining = db.scalars(select(Photo)).all()
     assert [p.fileid for p in remaining] == [3]
+
+
+def test_scan_enqueues_job_rows():
+    from photoindex.app.models import Job
+    db = make_db()
+    scan(FakeClient([f(9, "z")]), db)
+    jobs = db.scalars(select(Job)).all()
+    assert len(jobs) == 1
+    assert jobs[0].fileid == 9 and jobs[0].status == "pending"
+    assert jobs[0].args["name"] == "p9.jpg"
