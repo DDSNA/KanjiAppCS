@@ -14,6 +14,7 @@ services:
 
   app:
     build: ..
+    env_file: ../.env
     environment:
       DATABASE_URL: postgresql+psycopg://photoindex:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in env}@db:5432/photoindex
       PHOTOINDEX_APP_KEY_PATH: /run/photoindex/app.key
@@ -27,6 +28,7 @@ services:
   worker:
     build: ..
     command: ["python", "-m", "photoindex.workers.runner"]
+    env_file: ../.env
     environment:
       DATABASE_URL: postgresql+psycopg://photoindex:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in env}@db:5432/photoindex
     depends_on:
