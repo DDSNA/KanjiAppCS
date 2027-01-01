@@ -8,7 +8,6 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class Settings:
     database_url: str
-    redis_url: str
     app_key_path: str
     nextcloud_url: str
     nextcloud_user: str
@@ -24,7 +23,6 @@ class Settings:
     def from_env(cls) -> "Settings":
         return cls(
             database_url=os.environ["DATABASE_URL"],
-            redis_url=os.environ.get("REDIS_URL", "redis://127.0.0.1:6379/0"),
             app_key_path=os.environ.get("PHOTOINDEX_APP_KEY_PATH", "/run/photoindex/app.key"),
             nextcloud_url=os.environ["NEXTCLOUD_URL"],
             nextcloud_user=os.environ["NEXTCLOUD_USER"],

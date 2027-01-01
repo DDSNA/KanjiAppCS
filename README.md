@@ -12,7 +12,7 @@ Phase 1 (skeleton + security core) in progress on `vibe/` branch.
 
 ## Stack
 
-Python · FastAPI · HTMX/Jinja · Postgres + pgvector · RQ (Redis) · SQLAlchemy · Docker Compose
+Python · FastAPI · HTMX/Jinja · Postgres + pgvector · Postgres job queue · SQLAlchemy · Docker Compose
 
 ## Security model (summary)
 
@@ -34,7 +34,7 @@ src/photoindex/
   app/        FastAPI app, DB models, unlock flow
   crypto/     AES-256-GCM encryption, key hierarchy, tickets
   scanner/    Nextcloud OCS/WebDAV read-only sync (upsert by etag, tombstones)
-  workers/    RQ analysis jobs (face / NSFW / CLIP / EXIF) — phase 2+
+  workers/    analysis jobs polled from the Postgres jobs table (face / NSFW / CLIP / EXIF) — phase 2+
   ui/         HTMX/Jinja templates
 deploy/       docker-compose.yml
 tests/        crypto + scanner tests

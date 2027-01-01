@@ -98,3 +98,18 @@ class KeyChainRow(Base):
     w2: Mapped[str] = mapped_column(Text, nullable=False)
     w3: Mapped[str] = mapped_column(Text, nullable=False)
     kdf_params: Mapped[dict] = mapped_column(JSONB, nullable=False)
+
+
+class Job(Base):
+    """Postgres-backed job queue (replaces RQ/Redis). Crash-safe: pending rows
+    survive worker restarts; etag re-scan skips already-indexed photos."""
+    __tablename__ = "jobs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    fileid: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    args: Mapped[dict] = mapped_column(JSONB, nullable=False)  # path/name/link/mime
+    status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False, index=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
