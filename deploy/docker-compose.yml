@@ -1,0 +1,45 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: photoindex
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in env}
+      POSTGRES_DB: photoindex
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # Bind to localhost only (single-user, no public ingress)
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+
+  app:
+    build: ..
+    environment:
+      DATABASE_URL: postgresql+psycopg://photoindex:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in env}@db:5432/photoindex
+      REDIS_URL: redis://redis:6379/0
+      PHOTOINDEX_APP_KEY_PATH: /run/photoindex/app.key
+    volumes:
+      - app-config:/run/photoindex
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      - db
+      - redis
+
+  worker:
+    build: ..
+    command: ["python", "-m", "photoindex.workers.runner"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://photoindex:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in env}@db:5432/photoindex
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      - db
+      - redis
+
+volumes:
+  pgdata:
+  app-config:
