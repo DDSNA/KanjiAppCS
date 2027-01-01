@@ -18,17 +18,25 @@ class Ticket:
     token: str
     dk: bytes
     expires_at: float
+    used: bool = False
 
     def expired(self, now: float | None = None) -> bool:
         return (now or time.time()) >= self.expires_at
 
 
 class TicketStore:
-    """In-memory only. Cleared on expiry and on logout."""
+    """In-memory only. Tickets are single-use and short-lived.
+
+    Cleared on expiry and on logout. Never written to disk.
+    """
 
     def __init__(self, ttl_seconds: int = DEFAULT_TTL_SECONDS):
         self._ttl = ttl_seconds
         self._tickets: dict[str, Ticket] = {}
+
+    @property
+    def ttl_seconds(self) -> int:
+        return self._ttl
 
     def issue(self, dk: bytes) -> Ticket:
         token = secrets.token_urlsafe(32)
@@ -36,13 +44,16 @@ class TicketStore:
         self._tickets[token] = ticket
         return ticket
 
-    def get(self, token: str) -> Ticket | None:
+    def consume(self, token: str) -> Ticket | None:
+        """Return the ticket's DK once, then revoke. Single-use per spec 4.3."""
         ticket = self._tickets.get(token)
         if ticket is None:
             return None
-        if ticket.expired():
+        if ticket.expired() or ticket.used:
             self.revoke(token)
             return None
+        ticket.used = True
+        self.revoke(token)
         return ticket
 
     def revoke(self, token: str) -> None:

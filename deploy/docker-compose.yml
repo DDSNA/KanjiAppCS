@@ -3,7 +3,7 @@ services:
     image: postgres:16
     environment:
       POSTGRES_USER: photoindex
-      POSTGRES_PASSWORD: photoindex
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in env}
       POSTGRES_DB: photoindex
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -19,7 +19,7 @@ services:
   app:
     build: ..
     environment:
-      DATABASE_URL: postgresql+psycopg://photoindex:photoindex@db:5432/photoindex
+      DATABASE_URL: postgresql+psycopg://photoindex:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in env}@db:5432/photoindex
       REDIS_URL: redis://redis:6379/0
       PHOTOINDEX_APP_KEY_PATH: /run/photoindex/app.key
     volumes:
@@ -34,7 +34,7 @@ services:
     build: ..
     command: ["python", "-m", "photoindex.workers.runner"]
     environment:
-      DATABASE_URL: postgresql+psycopg://photoindex:photoindex@db:5432/photoindex
+      DATABASE_URL: postgresql+psycopg://photoindex:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in env}@db:5432/photoindex
       REDIS_URL: redis://redis:6379/0
     depends_on:
       - db
