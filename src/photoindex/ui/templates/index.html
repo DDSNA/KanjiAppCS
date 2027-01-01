@@ -6,10 +6,24 @@
 </head>
 <body>
   <h1>PhotoIndex</h1>
+  {% if not unlocked %}
   <form method="post" action="/unlock">
     <label>Password <input type="password" name="password" required></label>
-    <label>Vaultwarden key (base64) <input type="password" name="vaultwarden_key_b64" required></label>
+    <label>Vaultwarden key (base64, 32 bytes) <input type="password" name="vaultwarden_key_b64" required></label>
     <button type="submit">Unlock</button>
   </form>
+  {% else %}
+  <form method="post" action="/logout" style="display:inline"><button type="submit">Lock</button></form>
+  <table>
+    <tr><th>Name</th><th>State</th><th>Link</th></tr>
+    {% for p in photos %}
+    <tr>
+      <td>{{ p.name }}</td>
+      <td>{{ p.state }}</td>
+      <td><a href="{{ p.link }}">open in Nextcloud</a></td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
 </body>
 </html>
