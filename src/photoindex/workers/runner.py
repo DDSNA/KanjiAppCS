@@ -42,21 +42,41 @@ def claim_next_job() -> Job | None:
         return job
 
 
+def resolve_args(job: Job, dk: bytes) -> dict:
+    """Decrypt job args in memory if stored encrypted; plaintext otherwise."""
+    import json
+    from ..crypto.encryption import decrypt_str
+    if "args_enc" in job.args:
+        return json.loads(decrypt_str(job.args["args_enc"], dk))
+    return dict(job.args)
+
+
 def mark_job(job_id: int, status: str, error: str | None = None) -> None:
+    """Wipe args on completion so no path/name/link persists in the jobs table."""
     with get_session() as db:
         job = db.scalar(select(Job).where(Job.id == job_id))
         if job:
             job.status = status
             job.error = error
+            if status in ("done", "failed"):
+                job.args = {}
             db.commit()
+
+
+def read_dk() -> bytes:
+    """Batch DK from stdin (preferred — never in env or /proc), env as fallback."""
+    import sys
+    raw = sys.stdin.read().strip() if not sys.stdin.isatty() else ""
+    if not raw:
+        raw = os.environ.get("PHOTOINDEX_DK_B64", "")
+    if not raw:
+        raise RuntimeError("supply the base64 DK via stdin (or PHOTOINDEX_DK_B64 env)")
+    return base64.b64decode(raw)
 
 
 def main() -> None:
     Settings.from_env()  # fail fast if env missing
-    dk_b64 = os.environ.get("PHOTOINDEX_DK_B64")
-    if not dk_b64:
-        raise RuntimeError("PHOTOINDEX_DK_B64 required: operator unlocks once and supplies the DK (base64)")
-    dk = base64.b64decode(dk_b64)
+    dk = read_dk()
     try:
         while True:
             job = claim_next_job()
@@ -64,9 +84,9 @@ def main() -> None:
                 time.sleep(POLL_INTERVAL_SECONDS)
                 continue
             try:
-                analyze_photo(job.fileid, dk, **job.args)
+                analyze_photo(job.fileid, dk, **resolve_args(job, dk))
             except Exception as exc:  # noqa: BLE001
-                mark_job(job.id, "failed", str(exc))
+                mark_job(job.id, "failed", str(exc)[:500])
             else:
                 mark_job(job.id, "done")
     finally:
