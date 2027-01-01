@@ -19,6 +19,7 @@ services:
 
   app:
     build: ..
+    env_file: ../.env
     environment:
       DATABASE_URL: postgresql+psycopg://photoindex:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in env}@db:5432/photoindex
       REDIS_URL: redis://redis:6379/0
@@ -34,6 +35,7 @@ services:
   worker:
     build: ..
     command: ["python", "-m", "photoindex.workers.runner"]
+    env_file: ../.env
     environment:
       DATABASE_URL: postgresql+psycopg://photoindex:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in env}@db:5432/photoindex
       REDIS_URL: redis://redis:6379/0
