@@ -27,9 +27,6 @@ app = FastAPI(title="PhotoIndex")
 templates = Jinja2Templates(directory=str(Path(__file__).parent.parent / "ui" / "templates"))
 tickets = TicketStore(ttl_seconds=settings.ticket_ttl_seconds)
 
-from .pages import router as pages_router  # noqa: E402
-app.include_router(pages_router)
-
 _unlock_attempts: dict[str, deque[float]] = defaultdict(deque)
 
 
@@ -145,3 +142,7 @@ def logout(response: Response, request: Request):
     resp = RedirectResponse(url="/", status_code=303)
     resp.delete_cookie("pi_ticket")
     return resp
+
+
+from .pages import router as pages_router  # noqa: E402  (after all defs: pages imports get_dk)
+app.include_router(pages_router)
