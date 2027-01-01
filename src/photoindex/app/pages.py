@@ -82,12 +82,24 @@ def suggest(dk: bytes | None = Depends(get_dk)):
                 "people": {pp.person_id for pp in db.scalars(
                     select(PhotoPerson).where(PhotoPerson.photo_fileid == p.fileid)).all()},
             })
+        from ..crypto.encryption import encrypt_str
         for members in suggest_groups(photos):
             g = Group(accepted_state="suggested")
             db.add(g)
             db.flush()
+            by_id = {ph["fileid"]: ph for ph in photos}
             for fid in members:
-                db.add(GroupMember(group_id=g.id, photo_fileid=fid, signal=None))
+                # provenance: mean pair signal of this photo vs the rest of the group
+                others = [m for m in members if m != fid]
+                sig = 0.0
+                if others:
+                    from ..matching.groups import pair_signal
+                    sig = sum(pair_signal(by_id[fid]["clip"], by_id[o]["clip"],
+                                          by_id[fid]["exif"], by_id[o]["exif"],
+                                          len(by_id[fid]["people"] & by_id[o]["people"]))
+                              for o in others) / len(others)
+                db.add(GroupMember(group_id=g.id, photo_fileid=fid,
+                                   signal={"signal_enc": encrypt_str(json.dumps({"pair_signal": round(sig, 4)}), dk)}))
         db.commit()
     return {"ok": True}
 
@@ -102,9 +114,26 @@ def photo_detail(fileid: int, request: Request, dk: bytes | None = Depends(get_d
         faces = parse_faces(pl.get("faces_enc", ""), dk) if pl.get("faces_enc") else []
         nsfw = json.loads(decrypt_str(pl["nsfw_enc"], dk)) if pl.get("nsfw_enc") else {}
         people = db.scalars(select(PhotoPerson).where(PhotoPerson.photo_fileid == fileid)).all()
+        groups = db.scalars(select(GroupMember).where(GroupMember.photo_fileid == fileid)).all()
         return {
             "fileid": fileid, "name": decrypt_str(pl.get("name_enc", ""), dk),
             "nsfw": nsfw, "faces": len(faces),
             "people": [{"person_id": pp.person_id, "confidence": pp.confidence,
                         "confirmed": pp.user_confirmed} for pp in people],
+            "groups": [{"group_id": gm.group_id} for gm in groups],
         }
+
+
+@router.post("/photo/{fileid}/nsfw")
+def override_nsfw(fileid: int, label: str, dk: bytes | None = Depends(get_dk)):
+    """User override of the NSFW label (spec 6.5). Stored encrypted in payload."""
+    if dk is None:
+        return {"ok": False, "error": "locked"}
+    from ..crypto.encryption import encrypt_str
+    with get_session() as db:
+        p = db.scalar(select(Photo).where(Photo.fileid == fileid))
+        pl = dict(p.payload or {})
+        pl["nsfw_enc"] = encrypt_str(json.dumps({"label": label, "score": 1.0, "override": True}), dk)
+        p.payload = pl
+        db.commit()
+    return {"ok": True, "label": label}

@@ -70,17 +70,48 @@ def get_dk(request: Request) -> bytes | None:
 
 
 @app.get("/")
-def index(request: Request, dk: bytes | None = Depends(get_dk)):
+def index(request: Request, dk: bytes | None = Depends(get_dk),
+          person: int | None = None, group: int | None = None,
+          nsfw: str = "hide", date_from: str | None = None, date_to: str | None = None):
+    """Search index. NSFW hidden by default (spec 6.5). Filters are applied
+    in memory after decryption — fine at 10k+ scale."""
     if dk is None:
         return templates.TemplateResponse("index.html", {"request": request, "unlocked": False})
+    import json as _json
+    from .models import GroupMember, PhotoPerson
     rows = []
     with get_session() as db:
-        for p in db.scalars(select(Photo).where(Photo.state == "indexed")).all():
-            name = link = ""
-            if p.payload:
-                name = decrypt_str(p.payload.get("name_enc", ""), dk)
-                link = decrypt_str(p.payload.get("link_enc", ""), dk)
-            rows.append({"fileid": p.fileid, "name": name, "link": link, "state": p.state})
+        photos = db.scalars(select(Photo).where(Photo.state == "indexed")).all()
+        person_filter = set()
+        if person is not None:
+            person_filter = {pp.photo_fileid for pp in db.scalars(
+                select(PhotoPerson).where(PhotoPerson.person_id == person)).all()}
+        group_filter = set()
+        if group is not None:
+            group_filter = {gm.photo_fileid for gm in db.scalars(
+                select(GroupMember).where(GroupMember.group_id == group)).all()}
+        for p in photos:
+            if person is not None and p.fileid not in person_filter:
+                continue
+            if group is not None and p.fileid not in group_filter:
+                continue
+            pl = p.payload or {}
+            name = decrypt_str(pl.get("name_enc", ""), dk) if pl.get("name_enc") else ""
+            link = decrypt_str(pl.get("link_enc", ""), dk) if pl.get("link_enc") else ""
+            nsfw_label = "safe"
+            if pl.get("nsfw_enc"):
+                nsfw_label = _json.loads(decrypt_str(pl["nsfw_enc"], dk)).get("label", "safe")
+            if nsfw == "hide" and nsfw_label != "safe":
+                continue
+            exif_date = ""
+            if pl.get("exif_enc"):
+                exif_date = _json.loads(decrypt_str(pl["exif_enc"], dk)).get("EXIF DateTimeOriginal", "")[:10]
+            if date_from and exif_date and exif_date < date_from:
+                continue
+            if date_to and exif_date and exif_date > date_to:
+                continue
+            rows.append({"fileid": p.fileid, "name": name, "link": link,
+                         "nsfw": nsfw_label, "date": exif_date})
     return templates.TemplateResponse(
         "index.html", {"request": request, "unlocked": True, "photos": rows}
     )
