@@ -44,8 +44,19 @@ class TicketStore:
         self._tickets[token] = ticket
         return ticket
 
+    def get(self, token: str) -> Ticket | None:
+        """Request-scoped read within the TTL. The ticket belongs to a single
+        unlock grant: once revoked (logout/expiry) it can never be reused."""
+        ticket = self._tickets.get(token)
+        if ticket is None:
+            return None
+        if ticket.expired():
+            self.revoke(token)
+            return None
+        return ticket
+
     def consume(self, token: str) -> Ticket | None:
-        """Return the ticket's DK once, then revoke. Single-use per spec 4.3."""
+        """Return the ticket's DK once, then revoke. For one-shot operations."""
         ticket = self._tickets.get(token)
         if ticket is None:
             return None

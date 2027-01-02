@@ -52,13 +52,16 @@ def resolve_args(job: Job, dk: bytes) -> dict:
 
 
 def mark_job(job_id: int, status: str, error: str | None = None) -> None:
-    """Wipe args on completion so no path/name/link persists in the jobs table."""
+    """Wipe args on completion; requeue failures while attempts remain."""
     with get_session() as db:
         job = db.scalar(select(Job).where(Job.id == job_id))
         if job:
-            job.status = status
+            if status == "failed" and job.attempts < MAX_ATTEMPTS:
+                job.status = "pending"  # retry later
+            else:
+                job.status = status
             job.error = error
-            if status in ("done", "failed"):
+            if job.status in ("done", "failed"):
                 job.args = {}
             db.commit()
 

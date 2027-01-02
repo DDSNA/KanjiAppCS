@@ -6,12 +6,11 @@ import time
 from collections import defaultdict, deque
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Request, Response
+from fastapi import Depends, FastAPI, Form, Request, Response
 
 app = FastAPI(title="PhotoIndex")
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel
 from sqlalchemy import select
 
 from ..config.settings import Settings
@@ -45,9 +44,10 @@ tickets = TicketStore(ttl_seconds=settings.ticket_ttl_seconds)
 _unlock_attempts: dict[str, deque[float]] = defaultdict(deque)
 
 
-class UnlockRequest(BaseModel):
-    password: str
-    vaultwarden_key_b64: str
+def _unlock_error(msg: str) -> RedirectResponse:
+    import urllib.parse
+    resp = RedirectResponse(url=f"/?error={urllib.parse.quote(msg)}", status_code=303)
+    return resp
 
 
 def load_k1() -> bytes:
@@ -118,9 +118,9 @@ def index(request: Request, dk: bytes | None = Depends(get_dk),
             exif_date = ""
             if pl.get("exif_enc"):
                 exif_date = _json.loads(decrypt_str(pl["exif_enc"], dk)).get("EXIF DateTimeOriginal", "")[:10]
-            if date_from and exif_date and exif_date < date_from:
+            if date_from and (not exif_date or exif_date < date_from):
                 continue
-            if date_to and exif_date and exif_date > date_to:
+            if date_to and (not exif_date or exif_date > date_to):
                 continue
             rows.append({"fileid": p.fileid, "name": name, "link": link,
                          "nsfw": nsfw_label, "date": exif_date})
@@ -130,18 +130,22 @@ def index(request: Request, dk: bytes | None = Depends(get_dk),
 
 
 @app.post("/unlock")
-def unlock(req: UnlockRequest, request: Request, response: Response):
+def unlock(request: Request, password: str = Form(...), vaultwarden_key_b64: str = Form(...)):
+    """Form-posted unlock (the HTML form sends form-encoded, not JSON)."""
     client_ip = request.client.host if request.client else "unknown"
     if _rate_limited(client_ip):
-        return {"ok": False, "error": "too many unlock attempts; wait a minute"}
-    with get_session() as db:
-        chain = load_key_chain(db)
-    k1 = load_k1()
-    k2 = derive_k2(req.password, KdfParams.from_dict(chain.kdf_params))
+        return _unlock_error("too many unlock attempts; wait a minute")
     try:
-        dk = unwrap_dk(chain, k1, k2, decode_k3(req.vaultwarden_key_b64))
-    except ValueError:
-        return {"ok": False, "error": "unlock failed: wrong password or Vaultwarden key"}
+        with get_session() as db:
+            chain = load_key_chain(db)
+    except RuntimeError:
+        return _unlock_error("not initialized: run the first-run setup ceremony first")
+    try:
+        k1 = load_k1()
+        k2 = derive_k2(password, KdfParams.from_dict(chain.kdf_params))
+        dk = unwrap_dk(chain, k1, k2, decode_k3(vaultwarden_key_b64))
+    except (ValueError, OSError):
+        return _unlock_error("unlock failed: wrong password or Vaultwarden key")
     ticket = tickets.issue(dk)
     resp = RedirectResponse(url="/", status_code=303)
     resp.set_cookie("pi_ticket", ticket.token, httponly=True, samesite="lax",

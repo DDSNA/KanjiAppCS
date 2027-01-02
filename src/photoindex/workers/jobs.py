@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from ..app.db import get_session
 from ..app.models import Face, Photo
@@ -42,6 +42,7 @@ def analyze_photo(fileid: int, dk: bytes, path: str, name: str, link: str, mime:
             photo = db.scalar(select(Photo).where(Photo.fileid == fileid))
             photo.payload = payload
             photo.state = "indexed"
+            db.execute(delete(Face).where(Face.photo_fileid == fileid))  # re-analysis: no dupes
             for f in faces:
                 db.add(Face(photo_fileid=fileid, payload={
                     "face_enc": encrypt_str(json.dumps(f), dk),  # per-face bbox + embedding

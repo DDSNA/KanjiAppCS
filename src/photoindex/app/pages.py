@@ -44,20 +44,34 @@ def name_person(person_id: int, name: str, dk: bytes | None = Depends(get_dk)):
 
 @router.post("/people/cluster")
 def cluster(dk: bytes | None = Depends(get_dk)):
-    """Cluster unmatched face embeddings with DBSCAN; create Person rows."""
+    """Cluster face embeddings with DBSCAN; create a Person per cluster and
+    link faces via PhotoPerson so auto-match works for subsequent photos."""
     if dk is None:
         return {"ok": False, "error": "locked"}
+    from ..matching.people import cosine
     with get_session() as db:
         faces = db.scalars(select(Face)).all()
-        embs = [json.loads(decrypt_str(f.payload["face_enc"], dk))["embedding"]
-                for f in faces if f.payload]
+        faces = [f for f in faces if f.payload]
+        parsed = [json.loads(decrypt_str(f.payload["face_enc"], dk)) for f in faces]
+        embs = [p["embedding"] for p in parsed]
         labels = cluster_faces(embs)
+        clusters = 0
         for lab in set(labels):
             if lab == -1:
                 continue
-            db.add(Person(confirmed=False))
+            clusters += 1
+            person = Person(confirmed=False)
+            db.add(person)
+            db.flush()
+            members = [(faces[i], parsed[i]) for i, l in enumerate(labels) if l == lab]
+            centroid = [sum(e[d] for _, e in [(f, p["embedding"]) for f, p in members]) / len(members)
+                        for d in range(len(embs[0]))]
+            for face, parsed_face in members:
+                conf = cosine(parsed_face["embedding"], centroid)
+                db.add(PhotoPerson(photo_fileid=face.photo_fileid, person_id=person.id,
+                                   confidence=round(conf, 4), user_confirmed=False))
         db.commit()
-    return {"clusters": len(set(l for l in labels if l != -1))}
+    return {"ok": True, "clusters": clusters}
 
 
 @router.get("/groups")
