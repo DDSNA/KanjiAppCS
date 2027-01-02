@@ -61,8 +61,12 @@ make restore FILE=...       # decrypt + restore
 make up / make down         # compose shortcuts
 ```
 
-- Worker batch DK: start the worker with `PHOTOINDEX_DK_B64` set (unlock once,
-  pass the DK); it lives in memory only and is dropped on exit.
+- **Batch worker** (not started by default — it needs the DK):
+  ```bash
+  echo <DK_base64> | docker compose -f deploy/docker-compose.yml run --rm -T worker
+  ```
+  The worker reads the DK from **stdin** (never env/files; env `PHOTOINDEX_DK_B64`
+  is a fallback), holds it in memory for the batch, and drops it on exit.
 - Key rotation: re-wrap only the chain (W1/W2/W3); DK and data untouched —
   see `docs/DEPLOY.md`.
 - Crash residue: `docs/DEPLOY.md` systemd tmpfiles rule wipes scratch on boot.

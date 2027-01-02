@@ -7,6 +7,8 @@ from collections import defaultdict, deque
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request, Response
+
+app = FastAPI(title="PhotoIndex")
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
@@ -21,9 +23,22 @@ from .keychain_store import load_key_chain
 from .models import Photo
 
 settings = Settings.from_env()
-init_db(settings.database_url)
 
-app = FastAPI(title="PhotoIndex")
+
+@app.on_event("startup")
+def _startup() -> None:
+    """Init DB with retry — compose depends_on doesn't wait for Postgres readiness."""
+    import time
+    last_exc: Exception | None = None
+    for _ in range(30):
+        try:
+            init_db(settings.database_url)
+            return
+        except Exception as exc:  # noqa: BLE001
+            last_exc = exc
+            time.sleep(2)
+    raise RuntimeError(f"database not reachable after 60s: {last_exc}")
+
 templates = Jinja2Templates(directory=str(Path(__file__).parent.parent / "ui" / "templates"))
 tickets = TicketStore(ttl_seconds=settings.ticket_ttl_seconds)
 

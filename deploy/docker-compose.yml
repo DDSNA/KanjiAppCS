@@ -25,7 +25,10 @@ services:
     depends_on:
       - db
 
+  # Batch worker is NOT started by default: it needs the DK piped via stdin.
+  # Run a batch with:  echo <DK_b64> | docker compose -f deploy/docker-compose.yml run --rm -T worker
   worker:
+    profiles: ["batch"]
     build: ..
     command: ["python", "-m", "photoindex.workers.runner"]
     env_file: ../.env
