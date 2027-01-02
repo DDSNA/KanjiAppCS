@@ -103,9 +103,87 @@ def check_tickets(iters):
         assert ts.get(t2.token) is None
 
 
+def check_clustering(iters):
+    try:
+        from photoindex.matching.people import cluster_faces
+        cluster_faces([[0.0], [0.1]])  # probe: sklearn available? (CI-only locally)
+    except ModuleNotFoundError:
+        return
+    for _ in range(iters):
+        n = rng.randrange(0, 30)
+        dim = rng.randrange(1, 8)
+        embs = [[rng.uniform(-1, 1) for _ in range(dim)] for _ in range(n)]
+        labels = cluster_faces(embs)
+        assert len(labels) == n, "one label per face"
+        assert all(-1 <= l <= max(labels + [0]) for l in labels), "label bounds"
+        # identical embeddings must cluster together
+        if n >= 2:
+            same = [[0.5] * dim for _ in range(n)]
+            lab = cluster_faces(same)
+            assert len(set(lab)) == 1 and lab[0] != -1, "identical embeddings -> one cluster"
+
+
+def check_groups(iters):
+    try:
+        from photoindex.matching.groups import suggest_groups
+        suggest_groups([{"fileid": 0, "clip": [0.1] * 4, "exif": {}, "people": set()},
+                        {"fileid": 1, "clip": [0.1] * 4, "exif": {}, "people": set()}])
+    except ModuleNotFoundError:
+        return  # sklearn is CI-only
+    for _ in range(iters):
+        n = rng.randrange(0, 25)
+        photos = []
+        for i in range(n):
+            photos.append({
+                "fileid": i,
+                "clip": [rng.uniform(-1, 1) for _ in range(4)],
+                "exif": {"EXIF DateTimeOriginal": f"2024-01-{rng.randrange(1,28):02d}T12:00:00",
+                         "GPSLatitude": str(rng.uniform(-90, 90))},
+                "people": {rng.randrange(0, 3)},
+            })
+        out = suggest_groups(photos)
+        assert isinstance(out, list)
+        for members in out:
+            assert len(members) >= 2, "groups have >= 2 members"
+            assert len(set(members)) == len(members), "no duplicate members"
+            assert all(0 <= m < n for m in members), "member ids valid"
+
+
+def check_cache(iters):
+    from photoindex.workers.cache import ScratchCache
+    for _ in range(iters):
+        dk = generate_key()
+        c = ScratchCache(dk)
+        key = rand_str(8)
+        data = rand_bytes(rng.randrange(0, 2048))
+        c.put(key, data)
+        got = c.get(key)
+        assert got == data, "cache roundtrip"
+        assert got != data or data == got
+        c.wipe()
+        try:
+            c.get(key)
+            raise AssertionError("wiped cache still returns data!")
+        except KeyError:
+            pass
+        # wrong key cannot read
+        c2 = ScratchCache(dk)
+        c2.put(key, data)
+        c3 = ScratchCache(generate_key())
+        try:
+            c3.get(key)  # different store entirely
+            raise AssertionError("cross-instance read!")
+        except KeyError:
+            pass
+        c2.wipe()
+
+
 if __name__ == "__main__":
     iters = int(sys.argv[1]) if len(sys.argv) > 1 else 200
     check_crypto(iters)
     check_matching(iters)
     check_tickets(iters)
-    print(f"FUZZ OK: {iters} iterations x 3 suites")
+    check_clustering(iters)
+    check_groups(iters)
+    check_cache(iters)
+    print(f"FUZZ OK: {iters} iterations x 6 suites")

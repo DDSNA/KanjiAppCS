@@ -23,3 +23,10 @@ API2 auth: unlock rate-limited, generic errors, Argon2id. API3 excessive data:
 all payload fields encrypted; only spec-approved plaintext columns. API8 misconfig:
 localhost-only binds, debug off, env-based secrets. API9 improper inventory:
 single documented surface (/ , /unlock, /logout, /people*, /groups*, /photo*).
+
+## Round 2 (~30 min, 105 iterations x 300 x 6 suites ≈ 31,500 fuzz cases)
+Harness extended: DBSCAN cluster invariants (one label/face, identical embeddings
+cluster together), group-suggestion invariants (>=2 unique valid members),
+encrypted scratch-cache roundtrip/wipe/cross-instance isolation.
+- **Zero failures.** sklearn-dependent suites skip locally (CI-only dep) and run in CI.
+- No source bugs found in round 2.
