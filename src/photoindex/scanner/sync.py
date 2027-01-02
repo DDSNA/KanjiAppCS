@@ -47,6 +47,7 @@ def scan(client: NextcloudClient, db: Session, dk: bytes | None = None) -> dict:
 
     for fileid in set(existing) - set(remote_by_id):
         db.execute(delete(Photo).where(Photo.fileid == fileid))  # DB-level cascade
+        db.execute(delete(Job).where(Job.fileid == fileid))     # drop queued work too
         tombstoned += 1
 
     db.commit()

@@ -1,7 +1,9 @@
 """RQ job: analyze one photo end-to-end. Holds DK in memory for the batch."""
 from __future__ import annotations
 
-from sqlalchemy import select
+import json
+
+from sqlalchemy import delete, select
 
 from ..app.db import get_session
 from ..app.models import Face, Photo
@@ -35,13 +37,15 @@ def analyze_photo(fileid: int, dk: bytes, path: str, name: str, link: str, mime:
             dk, path=path, name=name, link=link, mime=mime,
             exif=exif, faces=faces, nsfw=nsfw, clip=clip,
         )
+        from ..crypto.encryption import encrypt_str
         with get_session() as db:
             photo = db.scalar(select(Photo).where(Photo.fileid == fileid))
             photo.payload = payload
             photo.state = "indexed"
+            db.execute(delete(Face).where(Face.photo_fileid == fileid))  # re-analysis: no dupes
             for f in faces:
                 db.add(Face(photo_fileid=fileid, payload={
-                    "bbox_enc": payload["faces_enc"],  # per-face rows refined in phase 3
+                    "face_enc": encrypt_str(json.dumps(f), dk),  # per-face bbox + embedding
                 }))
             db.commit()
         return {"fileid": fileid, "faces": len(faces), "nsfw": nsfw["label"]}

@@ -61,3 +61,18 @@ right-to-erasure cascade, localhost-only binding, zero write-back to Nextcloud.
 
 **Deferred by design:** face/NSFW/CLIP workers (phase 2), people clusters (3),
 groups (4), encrypted backups Makefile (5).
+
+## Reviewer pass 2 — phases 2-5 code
+
+**Critical (fixed):**
+- Circular import: `main.py` imported `pages` at line 30 while `pages` imports
+  `get_dk` from `main` (defined line 60) → ImportError at app startup. Router
+  include moved to end of `main.py`; verified via AST ordering check.
+
+**Important (fixed):**
+- `Face` rows all stored the whole faces-list blob; clustering would break.
+  Now each `Face` row carries its own encrypted `face_enc` (bbox + embedding).
+- `dk=None` guards added to `/people/{id}/name` and `/groups/suggest`.
+
+**Noted:** rate-limit dict grows per-IP (bounded in practice for single-user);
+`init_db` runs at import time (requires env vars — fine for the container).
